@@ -11,8 +11,8 @@
 ## 主要ライブラリ
 
 - `microcms-js-sdk`: microCMSクライアント
-- `isomorphic-dompurify`:本文HTMLのサニタイズ
-- `cheerio`:本文HTMLから見出しを抽出して目次を生成
+- `isomorphic-dompurify`:本文HTMLのサニタイズ、整形と目次生成のためのDOMへの変換
+- `budoux`:日本語の文節分割
 - `dayjs`:開催日の`YYYY年M月D日`整形
 - `jotai`:コンポーネント間で共有する状態の管理
 - `lucide-react`:アイコン
@@ -34,4 +34,5 @@
 
 ## 補足
 
+- Vercelの実行環境はESM専用パッケージの`require()`に対応しないため、`isomorphic-dompurify`と`jsdom`は`next.config.mjs`の`transpilePackages`でビルドに含める
 - バックエンド／DBは持たず、コンテンツ取得はmicroCMSのみ
