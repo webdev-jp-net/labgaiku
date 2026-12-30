@@ -50,8 +50,8 @@
   position: relative;
   margin: var(--spacing-sm) 0 0;
   font-size: var(--font-size-sm);
-  color: var(--txt-accent);
   text-box: trim-both cap alphabetic;
+  color: var(--txt-accent);
 
   small {
     display: inline-block;
