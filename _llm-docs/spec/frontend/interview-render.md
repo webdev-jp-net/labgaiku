@@ -11,7 +11,7 @@ microCMSから取得したインタビュー記事は、サーバーコンポー
 - 一覧:`src/app/(contents)/interview/page.tsx`
 - 詳細:`src/app/(contents)/interview/[slug]/page.tsx`
 
-タイトル・目次テキスト・公開範囲ラベルは`ReactNode`として組み立てViewに渡す。本文HTMLは`cheerio`で書き換えたうえで`sanitizeHtml`を通す。
+タイトル・目次テキスト・公開範囲ラベルは`ReactNode`として組み立てViewに渡す。本文HTMLは`sanitizeToElement`でDOMに変換して書き換えたうえで`sanitizeHtml`を通す。
 
 ## タイトル/見出しの`——`を`<small>`化
 
@@ -42,7 +42,7 @@ microCMSから取得したインタビュー記事は、サーバーコンポー
 
 ## 本文HTMLの整形
 
-詳細ページの`page.tsx`で`cheerio`を用いて`interview.content`/`interview.introduction`をそれぞれ読み込み、以下を同じ順序で両者に適用する。
+詳細ページの`page.tsx`で`sanitizeToElement`を用いて`interview.content`/`interview.introduction`をそれぞれDOMに変換し、以下を同じ順序で両者に適用する。
 
 ### 話者+コロン → `<dl>`化
 
@@ -80,12 +80,12 @@ microCMSから取得したインタビュー記事は、サーバーコンポー
 ## HTMLサニタイズ
 
 - `interview.content`／`interview.introduction`は`richEditorV2`形式でHTML文字列としてmicroCMSから返る
-- サニタイズ処理は`src/lib/sanitize.ts`の`sanitizeHtml`（DOMPurifyベース）に集約。詳細ページの`page.tsx`で`cheerio`整形後のHTMLに対して適用してからViewに渡す（`view.tsx`から`sanitizeHtml`を直接呼ばない方針）
+- サニタイズ処理は`src/lib/sanitize.ts`の`sanitizeToElement`（整形用のDOMを返す）と`sanitizeHtml`（DOMPurifyベース）に集約。詳細ページの`page.tsx`で整形後のHTMLに対して適用してからViewに渡す（`view.tsx`から`sanitizeHtml`を直接呼ばない方針）
 - Viewでの描画は`dangerouslySetInnerHTML`を経由する
 
 ## 目次（IndexNavigation）
 
-- `cheerio`で`interview.content`の`<h2>`の`id`とテキストを抽出する（`interview.introduction`の見出しは目次対象外）
+- 整形後のDOMから`interview.content`の`<h2>`の`id`とテキストを抽出する（`interview.introduction`の見出しは目次対象外）
 - microCMSのリッチエディターが見出しに自動付与する`id`をアンカーリンクのhrefに利用する
 - 各テキストはタイトルと同じ`InterviewTitle`コンポーネントで整形してViewに渡す
 - アンカー着地時の上余白は本文`<h2>`の`scroll-margin-top`で確保する
@@ -124,6 +124,6 @@ microCMSから取得したインタビュー記事は、サーバーコンポー
 
 - `src/components/InterviewTitle/`: タイトル整形コンポーネント（`——`でメインとサブを分割し、後半を`<small>`で囲む）
 - `src/components/WordUnit/`: BudouX文節分割コンポーネント（`.word`クラスを定義）
-- `src/lib/sanitize.ts`: `sanitizeHtml`（DOMPurify）
+- `src/lib/sanitize.ts`: `sanitizeHtml`・`sanitizeToElement`（DOMPurify）
 - `src/lib/permission.ts`: 権限判定と公開範囲ラベル組立
 - `src/lib/date.ts`: `formatJaDate`

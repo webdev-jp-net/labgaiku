@@ -1,5 +1,4 @@
 import { loadDefaultJapaneseParser } from 'budoux'
-import * as cheerio from 'cheerio'
 import { getServerSession } from 'next-auth'
 import { draftMode } from 'next/headers'
 import { notFound } from 'next/navigation'
@@ -7,7 +6,7 @@ import { getInterviewById } from '@/lib/api/microcms'
 import { authOptions } from '@/lib/auth'
 import { formatJaDate } from '@/lib/date'
 import { canViewInterview, getVisibilityLabel, MASK_PLACEHOLDER } from '@/lib/permission'
-import { sanitizeHtml } from '@/lib/sanitize'
+import { sanitizeHtml, sanitizeToElement } from '@/lib/sanitize'
 import wordStyles from '@/components/WordUnit/WordUnit.module.scss'
 import { InterviewTitle } from '@/components/InterviewTitle'
 import { LoginPrompt } from './_parts/components/LoginPrompt'
@@ -75,83 +74,85 @@ export default async function InterviewDetailPage({
     const namePattern = /^([^\p{ASCII}]+?)[:：](.*)$/su
     const colonPattern = /^[:：]\s*/
     const processInterviewHtml = (html: string) => {
-      const $ = cheerio.load(html)
-      $('p').each((_, el) => {
-        const $p = $(el)
-        const nodes = $p.contents().toArray()
-        if (nodes.length === 0) return
-        const first = nodes[0]
+      const body = sanitizeToElement(html)
+      const { ownerDocument } = body
+
+      const replaceWithNameList = (p: Element, name: string) => {
+        const dl = ownerDocument.createElement('dl')
+        const dt = ownerDocument.createElement('dt')
+        const dd = ownerDocument.createElement('dd')
+        dt.textContent = name
+        dd.append(...p.childNodes)
+        dl.append(dt, dd)
+        p.replaceWith(dl)
+      }
+
+      body.querySelectorAll('p').forEach(p => {
+        const [first, second] = p.childNodes
+        if (!first) return
 
         // ケース1: 先頭が text node で「名前 + コロン」を含む
-        if (first.type === 'text') {
-          const match = first.data.match(namePattern)
+        if (first.nodeType === first.TEXT_NODE) {
+          const match = (first.textContent ?? '').match(namePattern)
           if (!match) return
           const [, name, rest] = match
-          first.data = rest.replace(/^\s+/, '')
-          const ddHtml = $p.html() ?? ''
-          $p.replaceWith(`<dl><dt>${name}</dt><dd>${ddHtml}</dd></dl>`)
+          first.textContent = rest.replace(/^\s+/, '')
+          replaceWithNameList(p, name)
           return
         }
 
         // ケース2: 先頭 element の text がマルチバイト文字のみ + 直後 text がコロンで始まる
-        if (first.type === 'tag') {
-          const elText = $(first).text()
+        if (first.nodeType === first.ELEMENT_NODE) {
+          const elText = first.textContent ?? ''
 
           // ケース3: 先頭 element 内に「名前 + コロン」がすべて入っている
           const elInnerMatch = elText.match(/^([^\p{ASCII}]+?)[:：]\s*$/u)
           if (elInnerMatch) {
             const [, name] = elInnerMatch
-            $(first).remove()
-            const remaining = $p.contents().first()
-            if (remaining.length > 0 && remaining[0].type === 'text') {
-              remaining[0].data = remaining[0].data.replace(/^\s+/, '')
-            }
-            const ddHtml = $p.html() ?? ''
-            $p.replaceWith(`<dl><dt>${name}</dt><dd>${ddHtml}</dd></dl>`)
+            first.remove()
+            if (second && second.nodeType === second.TEXT_NODE)
+              second.textContent = (second.textContent ?? '').replace(/^\s+/, '')
+            replaceWithNameList(p, name)
             return
           }
 
           if (!/^[^\p{ASCII}]+$/u.test(elText)) return
-          const second = nodes[1]
-          if (!second || second.type !== 'text') return
-          if (!colonPattern.test(second.data)) return
-          second.data = second.data.replace(colonPattern, '')
-          $(first).remove()
-          const ddHtml = $p.html() ?? ''
-          $p.replaceWith(`<dl><dt>${elText}</dt><dd>${ddHtml}</dd></dl>`)
+          if (!second || second.nodeType !== second.TEXT_NODE) return
+          const secondText = second.textContent ?? ''
+          if (!colonPattern.test(secondText)) return
+          second.textContent = secondText.replace(colonPattern, '')
+          first.remove()
+          replaceWithNameList(p, elText)
         }
       })
 
-      $('h2').each((_, el) => {
-        const $h2 = $(el)
-        const text = $h2.text()
+      body.querySelectorAll('h2').forEach(h2 => {
+        const text = h2.textContent ?? ''
         const i = text.indexOf('——')
-        if (i < 0) {
-          $h2.html(segmentToHtml(text))
-          return
-        }
-        $h2.html(`${segmentToHtml(text.slice(0, i))}<small>${segmentToHtml(text.slice(i))}</small>`)
+        h2.innerHTML =
+          i < 0
+            ? segmentToHtml(text)
+            : `${segmentToHtml(text.slice(0, i))}<small>${segmentToHtml(text.slice(i))}</small>`
       })
 
-      $('h3').each((_, el) => {
-        const $h3 = $(el)
-        $h3.html(segmentToHtml($h3.text()))
+      body.querySelectorAll('h3').forEach(h3 => {
+        h3.innerHTML = segmentToHtml(h3.textContent ?? '')
       })
 
-      return $
+      return body
     }
 
-    const $introduction = interview.introduction
+    const introductionBody = interview.introduction
       ? processInterviewHtml(interview.introduction)
       : null
-    const $content = processInterviewHtml(interview.content ?? '')
+    const contentBody = processInterviewHtml(interview.content ?? '')
 
-    const indexNavigationList: IndexNavigationItem[] = $content('h2')
-      .toArray()
-      .map(el => ({
-        id: el.attribs.id,
-        text: <InterviewTitle>{$content(el).text()}</InterviewTitle>,
-      }))
+    const indexNavigationList: IndexNavigationItem[] = [...contentBody.querySelectorAll('h2')].map(
+      h2 => ({
+        id: h2.id,
+        text: <InterviewTitle>{h2.textContent ?? ''}</InterviewTitle>,
+      })
+    )
 
     const memberList = (interview.member ?? []).map(m => ({
       name: m.name,
@@ -167,8 +168,10 @@ export default async function InterviewDetailPage({
         guest={interview.guest}
         dateTime={interview.date}
         formattedDate={interview.date ? formatJaDate(interview.date) : null}
-        sanitizedIntroduction={$introduction ? sanitizeHtml($introduction.html()) : undefined}
-        sanitizedContent={sanitizeHtml($content.html())}
+        sanitizedIntroduction={
+          introductionBody ? sanitizeHtml(introductionBody.innerHTML) : undefined
+        }
+        sanitizedContent={sanitizeHtml(contentBody.innerHTML)}
         indexNavigationList={indexNavigationList}
         memberList={memberList}
         visibility={getVisibilityLabel(interview.visibility)}
