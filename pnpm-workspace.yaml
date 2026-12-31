@@ -5,6 +5,6 @@ minimumReleaseAgeExclude:
 overrides:
   # 上流の最新版が脆弱性のある版を指定しているため、修正版へ揃える
   htmlparser2>domutils: ^4.1.0
-  textlint>glob: ^14.0.6
+  textlint>glob: ^15.0.5
   '@scaffdog/config>zod': ^4.6.6
   scaffdog>zod: ^4.6.6
