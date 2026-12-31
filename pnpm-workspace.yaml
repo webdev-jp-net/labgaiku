@@ -1,4 +1,7 @@
 minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  - minimatch@11.0.25
+  - '@isaacs/nonrecursive-glob-match@1.1.13'
 overrides:
   # 上流の最新版が脆弱性のある版を指定しているため、修正版へ揃える
   htmlparser2>domutils: ^4.1.0
